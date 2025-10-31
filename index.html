@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PPF Apartment Price Website</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    dialog::backdrop{background:rgba(0,0,0,.35)}
+    #testResults{display:none;white-space:pre;font-family:ui-monospace,Menlo,Consolas,monospace}
+    @keyframes slideInUp{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
+    @keyframes fadeOut{to{opacity:0;transform:translateY(8px)}}
+    /* ---- simple dark-mode overrides (no Tailwind rebuild) ---- */
+    .dark{color-scheme:dark}
+    .dark body{background:#0f172a;color:#e2e8f0}
+    .dark .bg-white{background:#1f2937 !important}
+    .dark .bg-slate-50{background:#0b1220 !important}
+    .dark .text-slate-900{color:#e2e8f0 !important}
+    .dark .text-slate-800{color:#e2e8f0 !important}
+    .dark .text-slate-700{color:#e2e8f0 !important}
+    .dark .text-slate-600{color:#cbd5e1 !important}
+    .dark .border{border-color:#334155 !important}
+    .dark input,.dark select,.dark button{background-color:#0f172a;color:#e2e8f0;border-color:#334155}
+    .dark thead{background:#334155 !important;color:#e2e8f0}
+    .dark tfoot{background:#0f172a !important}
+    .dark dialog{background:#1f2937;color:#e2e8f0}
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div class="max-w-7xl mx-auto p-6">
+    <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-bold">PPF Apartment Price Website</h1>
+        <p class="text-slate-600">บันทึกรายจ่ายห้องพักรายเดือน • Monthly room expenses</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-sm text-slate-600" for="monthPicker">เดือน / Month</label>
+        <input id="monthPicker" type="month" class="border rounded-lg px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button id="themeToggle" class="ml-2 inline-flex items-center gap-2 px-3 py-2 rounded-lg border shadow-sm hover:bg-slate-100" aria-label="Toggle theme">
+          <span id="themeIcon">🌙</span><span class="text-sm">Theme</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="bg-white rounded-2xl shadow p-5 sm:p-7 mb-6">
+      <h2 class="font-semibold text-lg mb-4">Add Entry • เพิ่มรายการ</h2>
+      <form id="entryForm" class="space-y-5">
+        <div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-8 gap-3">
+          <input required id="date" type="date" class="col-span-2 border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Date" />
+          <input required id="room" type="text" class="border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Room #" />
+          <input required id="name" type="text" class="col-span-2 border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Name" />
+          <input required id="roomCost" type="number" step="0.01" min="0" class="col-span-2 border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Room (THB)" />
+        </div>
+
+        <!-- Electricity BEFORE water -->
+        <div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">ค่าไฟ (8/หน่วย)</label>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="elecBefore" type="number" inputmode="numeric" min="1" max="9999" placeholder="ก่อน (0001-9999)" class="border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <input id="elecAfter" type="number" inputmode="numeric" min="1" max="9999" placeholder="หลัง (0001-9999)" class="border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">หน่วยไฟ</label>
+            <input id="elecUnits" type="number" readonly class="border rounded-lg px-3 py-3 bg-slate-50 w-full" placeholder="0" />
+          </div>
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">ค่าไฟ (บาท)</label>
+            <input id="elecPrice" type="number" step="0.01" readonly class="border rounded-lg px-3 py-3 bg-slate-50 w-full" placeholder="0.00" />
+          </div>
+        </div>
+
+        <!-- Water -->
+        <div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">ค่าน้ำ (25/หน่วย)</label>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="waterBefore" type="number" inputmode="numeric" min="1" max="9999" placeholder="ก่อน (0001-9999)" class="border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <input id="waterAfter" type="number" inputmode="numeric" min="1" max="9999" placeholder="หลัง (0001-9999)" class="border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">หน่วยน้ำ</label>
+            <input id="waterUnits" type="number" readonly class="border rounded-lg px-3 py-3 bg-slate-50 w-full" placeholder="0" />
+          </div>
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">ค่าน้ำ (บาท)</label>
+            <input id="waterPrice" type="number" step="0.01" readonly class="border rounded-lg px-3 py-3 bg-slate-50 w-full" placeholder="0.00" />
+          </div>
+        </div>
+
+        <!-- Others -->
+        <div id="otherRows" class="space-y-2">
+          <label class="block text-sm text-slate-600">ค่าใช้จ่ายอื่นๆ • Other expenses</label>
+          <div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3">
+            <input class="otherName border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 md:col-span-3 lg:col-span-4" placeholder="ชื่อรายการ / name" />
+            <input type="number" step="0.01" min="0" class="otherPrice border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 md:col-span-2 lg:col-span-2" placeholder="ราคา / price" />
+            <button type="button" id="addOther" class="rounded-xl bg-slate-800 text-white px-4 py-3 shadow hover:bg-slate-900 md:col-span-1">+ Add row</button>
+          </div>
+        </div>
+
+        <!-- Totals -->
+        <div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">Other total (THB)</label>
+            <input id="otherTotal" type="number" step="0.01" readonly class="border rounded-lg px-3 py-3 bg-slate-50 w-full" placeholder="0.00" />
+          </div>
+          <div class="md:col-span-2 lg:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">Grand total (auto)</label>
+            <input id="total" type="number" step="0.01" class="border rounded-lg px-3 py-3 bg-slate-50" placeholder="Total (auto)" readonly />
+          </div>
+          <div class="md:col-span-2 lg:col-span-8 flex flex-wrap gap-3">
+            <button class="rounded-xl bg-emerald-600 text-white px-5 py-3 shadow hover:bg-emerald-700" type="submit">Add / บันทึก</button>
+            <button id="clearForm" class="rounded-xl bg-slate-200 text-slate-800 px-5 py-3 hover:bg-slate-300" type="button">Clear</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Controls -->
+    <div class="flex flex-wrap gap-3 items-center mb-3">
+      <label class="text-sm text-slate-600">Sort by</label>
+      <select id="sortBy" class="border rounded-lg px-3 py-2">
+        <option value="date">Date</option>
+        <option value="room">Room</option>
+        <option value="name">Name</option>
+        <option value="roomCost">Room price</option>
+        <option value="elecPrice">Electric price</option>
+        <option value="waterPrice">Water price</option>
+        <option value="otherTotal">Other total</option>
+        <option value="total">Total price</option>
+      </select>
+      <select id="sortDir" class="border rounded-lg px-3 py-2">
+        <option value="asc">▲ Asc</option>
+        <option value="desc">▼ Desc</option>
+      </select>
+      <label class="ml-4 text-sm text-slate-600">สถานะ / Status</label>
+      <select id="filterStatus" class="border rounded-lg px-3 py-2">
+        <option value="all">ทั้งหมด</option>
+        <option value="paid">จ่ายแล้ว</option>
+        <option value="unpaid">ยังไม่จ่าย</option>
+      </select>
+      <button id="clearFilters" class="rounded-xl bg-slate-200 text-slate-800 px-4 py-2 hover:bg-slate-300">Clear</button>
+    </div>
+
+    <!-- Report Table -->
+    <section class="bg-white rounded-2xl shadow overflow-hidden" id="report">
+      <div class="p-4 sm:p-6 border-b">
+        <h3 id="reportTitle" class="font-semibold text-lg">Monthly Report</h3>
+        <p class="text-sm text-slate-600">สรุปรายการรายเดือน</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-100 text-slate-700">
+            <tr>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-left">Room</th>
+              <th class="px-3 py-2 text-left">Name</th>
+              <th class="px-3 py-2 text-right">Room</th>
+              <th class="px-3 py-2 text-right">Electric</th>
+              <th class="px-3 py-2 text-right">Water</th>
+              <th class="px-3 py-2 text-right">Other</th>
+              <th class="px-3 py-2 text-right">Total</th>
+              <th class="px-3 py-2 text-center">Status</th>
+              <th class="px-3 py-2 text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+          <tfoot class="bg-slate-50 font-semibold">
+            <tr>
+              <td colspan="3" class="px-3 py-3 text-right">Monthly Sum</td>
+              <td id="sumRoom" class="px-3 py-3 text-right">–</td>
+              <td id="sumElectric" class="px-3 py-3 text-right">–</td>
+              <td id="sumWater" class="px-3 py-3 text-right">–</td>
+              <td id="sumOther" class="px-3 py-3 text-right">–</td>
+              <td id="sumTotal" class="px-3 py-3 text-right">–</td>
+              <td class="px-3 py-3"></td>
+              <td class="px-3 py-3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <pre id="testResults" class="mt-4 p-3 bg-white rounded-xl shadow"></pre>
+  </div>
+
+  <!-- Edit Modal -->
+  <dialog id="editModal" class="rounded-2xl p-0 w-full max-w-3xl">
+    <form method="dialog" class="p-0">
+      <div class="p-5 border-b flex items-start justify-between">
+        <div>
+          <h3 class="text-lg font-semibold">Edit Entry</h3>
+          <p class="text-sm text-slate-600">ปรับแก้ข้อมูลรายการ</p>
+        </div>
+        <button id="closeEdit" class="text-slate-500 hover:text-slate-800">✕</button>
+      </div>
+      <div class="p-5"><div id="editForm"></div></div>
+      <div class="p-5 border-t flex gap-3 justify-end">
+        <button id="saveEdit" class="rounded-xl bg-emerald-600 text-white px-5 py-2">Save</button>
+        <button id="cancelEdit" class="rounded-xl bg-slate-200 text-slate-800 px-5 py-2">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Show Bill Modal -->
+  <dialog id="billModal" class="rounded-2xl p-0 w-full max-w-3xl">
+    <form method="dialog" class="p-0">
+      <div class="p-5 border-b flex items-start justify-between">
+        <div>
+          <h3 class="text-lg font-semibold">Bill Preview • ใบแจ้งค่าห้อง</h3>
+          <p class="text-sm text-slate-600">แสดงรายละเอียดบิลตามรายการที่เลือก</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="billPDF" class="rounded-lg bg-slate-800 text-white px-4 py-2">Download PDF</button>
+          <button id="billClose" class="rounded-lg bg-slate-200 text-slate-800 px-4 py-2">Close</button>
+        </div>
+      </div>
+      <div class="p-5"><div id="billContent" class="bg-white w-[900px] max-w-full mx-auto p-10 text-slate-900 shadow-sm"></div></div>
+    </form>
+  </dialog>
+
+  <!-- Toast stack host -->
+  <div id="toastStack" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50"></div>
+
+  <script>
+  // ---------- constants & utils ----------
+  const WATER_RATE=25, ELEC_RATE=8;
+  const THB=new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB'});
+  const pad=n=>String(n).padStart(2,'0');
+  const monthKeyFromDate=iso=>iso?.slice(0,7);
+  const byId=id=>document.getElementById(id);
+  const esc=s=>String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m]));
+
+  function toBuddhistDDMMYYYY(iso){
+    if(!iso) return '';
+    const d=new Date(iso+'T00:00:00');
+    if(isNaN(d)) return '';
+    return `${pad(d.getDate())}-${pad(d.getMonth()+1)}-${d.getFullYear()+543}`;
+  }
+
+  // wrap-around meter 1..9999
+  function unitsFrom(before,after){
+    const b=Number(before)||0, a=Number(after)||0;
+    if(!b||!a) return 0; if(b<1||b>9999||a<1||a>9999) return 0;
+    return a>=b ? a-b : (9999-b+1)+(a-1);
+  }
+
+  // ---------- storage ----------
+  const STORAGE_KEY='villageExpenses.v3';
+  const loadAll=()=>{try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]}catch(e){ return []}};
+  const saveAll=arr=>localStorage.setItem(STORAGE_KEY,JSON.stringify(arr));
+
+  // ---------- state ----------
+  let data=loadAll();
+
+  // ---------- form refs ----------
+  const monthPicker=byId('monthPicker');
+  const form=byId('entryForm');
+  const tableBody=byId('tableBody');
+  const sortBy=byId('sortBy');
+  const sortDir=byId('sortDir');
+  const filterStatus=byId('filterStatus');
+  const otherRows=byId('otherRows');
+
+  const f={
+    date:byId('date'), room:byId('room'), name:byId('name'), roomCost:byId('roomCost'),
+    waterBefore:byId('waterBefore'), waterAfter:byId('waterAfter'), waterUnits:byId('waterUnits'), waterPrice:byId('waterPrice'),
+    elecBefore:byId('elecBefore'), elecAfter:byId('elecAfter'), elecUnits:byId('elecUnits'), elecPrice:byId('elecPrice'),
+    otherTotal:byId('otherTotal'), total:byId('total')
+  };
+
+  // other rows
+  byId('addOther').addEventListener('click',()=>{ addOtherRow(otherRows); recalcTotals(); });
+  function addOtherRow(container,preset){
+    const wrap=document.createElement('div');
+    wrap.className='grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3';
+    wrap.innerHTML=
+      `<input class="otherName border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 md:col-span-3 lg:col-span-4" placeholder="ชื่อรายการ / name" value="${preset && preset.label ? esc(preset.label) : ''}">`+
+      `<input type="number" step="0.01" min="0" class="otherPrice border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 md:col-span-2 lg:col-span-2" placeholder="ราคา / price" value="${preset && (preset.amount!==undefined) ? preset.amount : ''}">`+
+      `<button type="button" class="removeOther rounded-xl bg-rose-600 text-white px-4 py-3 shadow hover:bg-rose-700 md:col-span-1">Remove</button>`;
+    container.appendChild(wrap);
+    wrap.querySelector('.removeOther').addEventListener('click',()=>{ wrap.remove(); recalcTotals(); });
+  }
+
+  function readOthersFromDOM(container){
+    const names=[...container.querySelectorAll('.otherName')];
+    const prices=[...container.querySelectorAll('.otherPrice')];
+    const arr=[]; 
+    for(let i=0;i<names.length;i++){
+      const label=names[i].value.trim();
+      const amount=+(parseFloat(prices[i].value)||0).toFixed(2);
+      if(label||amount){arr.push({label,amount});}
+    }
+    return arr;
+  }
+
+  // live calcs
+  ['roomCost','waterBefore','waterAfter','elecBefore','elecAfter'].forEach(id=>byId(id).addEventListener('input',recalcTotals));
+  otherRows.addEventListener('input',e=>{ if(e.target.classList.contains('otherName')||e.target.classList.contains('otherPrice')) recalcTotals(); });
+
+  function recalcTotals(){
+    const wu=unitsFrom(f.waterBefore.value,f.waterAfter.value); f.waterUnits.value=wu; f.waterPrice.value=(wu*WATER_RATE).toFixed(2);
+    const eu=unitsFrom(f.elecBefore.value,f.elecAfter.value); f.elecUnits.value=eu; f.elecPrice.value=(eu*ELEC_RATE).toFixed(2);
+    const others=readOthersFromDOM(otherRows); const oSum=+(others.reduce((s,o)=>s+(o.amount||0),0)).toFixed(2); f.otherTotal.value=oSum;
+    const room=parseFloat(f.roomCost.value)||0; f.total.value=(room+Number(f.waterPrice.value||0)+Number(f.elecPrice.value||0)+oSum).toFixed(2);
+  }
+
+  // init
+  (function(){
+    // ensure at least 1 removable other row in addition to the first input row
+    addOtherRow(otherRows);
+    const today=new Date(); const mVal=`${today.getFullYear()}-${pad(today.getMonth()+1)}`; monthPicker.value=mVal; byId('reportTitle').textContent=`Monthly Report — ${mVal}`;
+    render(); runTests();
+  })();
+
+  monthPicker.addEventListener('change',()=>{ byId('reportTitle').textContent=`Monthly Report — ${monthPicker.value}`; render(); });
+  byId('clearFilters').addEventListener('click',()=>{ sortBy.value='date'; sortDir.value='asc'; filterStatus.value='all'; render(); });
+  sortBy.addEventListener('change',render); sortDir.addEventListener('change',render); filterStatus.addEventListener('change',render);
+
+  byId('clearForm').addEventListener('click',()=>{ form.reset(); f.otherTotal.value=''; f.total.value=''; recalcTotals(); });
+
+  form.addEventListener('submit',e=>{
+    e.preventDefault(); if(!f.date.value){ alert('Please select a date'); return; }
+    const others=readOthersFromDOM(otherRows);
+    const entry={
+      id:crypto.randomUUID(), date:f.date.value, monthKey:monthKeyFromDate(f.date.value), room:f.room.value.trim(), name:f.name.value.trim(),
+      roomCost:+(parseFloat(f.roomCost.value)||0).toFixed(2),
+      waterBefore:+(parseInt(f.waterBefore.value)||0), waterAfter:+(parseInt(f.waterAfter.value)||0), waterUnits:+(parseInt(f.waterUnits.value)||0), waterPrice:+(parseFloat(f.waterPrice.value)||0).toFixed(2),
+      elecBefore:+(parseInt(f.elecBefore.value)||0), elecAfter:+(parseInt(f.elecAfter.value)||0), elecUnits:+(parseInt(f.elecUnits.value)||0), elecPrice:+(parseFloat(f.elecPrice.value)||0).toFixed(2),
+      others, otherTotal:+(parseFloat(f.otherTotal.value)||0).toFixed(2), total:+(parseFloat(f.total.value)||0).toFixed(2), status:'unpaid'
+    };
+    data.push(entry); saveAll(data);
+    form.reset(); f.otherTotal.value=''; f.total.value='';
+    // keep exactly one extra other row
+    [...otherRows.querySelectorAll('.grid')].forEach((row,i)=>{ if(i>0) row.remove(); });
+    recalcTotals(); render();
+  });
+
+  // table helpers
+  function getFilteredSorted(){
+    let rows=data.filter(x=>x.monthKey===monthPicker.value);
+    if(filterStatus.value!=='all') rows=rows.filter(x=>x.status===filterStatus.value);
+    const key=sortBy.value, dir=sortDir.value==='asc'?1:-1;
+    rows.sort((a,b)=>{const va=a[key], vb=b[key]; if(va<vb) return -1*dir; if(va>vb) return 1*dir; return 0;});
+    return rows;
+  }
+
+  function render(){
+    const rows=getFilteredSorted();
+    tableBody.innerHTML='';
+    let sumRoom=0,sumWater=0,sumElectric=0,sumOther=0,sumTotal=0;
+    for(const r of rows){
+      sumRoom+=+r.roomCost; sumWater+=+r.waterPrice; sumElectric+=+r.elecPrice; sumOther+=+r.otherTotal; sumTotal+=+r.total;
+      const tr=document.createElement('tr'); tr.className='border-b hover:bg-slate-50';
+      tr.innerHTML=
+        `<td class="px-3 py-2">${r.date}</td>`+
+        `<td class="px-3 py-2">${esc(r.room)}</td>`+
+        `<td class="px-3 py-2">${esc(r.name)}</td>`+
+        `<td class="px-3 py-2 text-right">${THB.format(r.roomCost)}</td>`+
+        `<td class="px-3 py-2 text-right"><button type="button" class="underline text-blue-600" data-break="${r.id}-elec">${THB.format(r.elecPrice)}</button></td>`+
+        `<td class="px-3 py-2 text-right"><button type="button" class="underline text-blue-600" data-break="${r.id}-water">${THB.format(r.waterPrice)}</button></td>`+
+        `<td class="px-3 py-2 text-right"><button type="button" class="underline text-blue-600" data-break="${r.id}-other">${THB.format(r.otherTotal)}</button></td>`+
+        `<td class="px-3 py-2 text-right font-medium">${THB.format(r.total)}</td>`+
+        `<td class="px-3 py-2 text-center">`+
+          `<select data-status="${r.id}" class="px-2 py-1 rounded border ${r.status==='paid'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">`+
+            `<option value="paid" ${r.status==='paid'?'selected':''}>จ่ายแล้ว</option>`+
+            `<option value="unpaid" ${r.status==='unpaid'?'selected':''}>ยังไม่จ่าย</option>`+
+          `</select>`+
+        `</td>`+
+        `<td class="px-3 py-2 text-center">`+
+          `<button type="button" class="text-blue-600 hover:underline mr-3" data-edit="${r.id}">Edit</button>`+
+          `<button type="button" class="text-rose-600 hover:underline mr-3" data-del="${r.id}">Delete</button>`+
+          `<button type="button" class="text-slate-800 hover:underline" data-bill="${r.id}">Show Bill</button>`+
+        `</td>`;
+      tableBody.appendChild(tr);
+    }
+    byId('sumRoom').textContent=rows.length?THB.format(sumRoom):'–';
+    byId('sumWater').textContent=rows.length?THB.format(sumWater):'–';
+    byId('sumElectric').textContent=rows.length?THB.format(sumElectric):'–';
+    byId('sumOther').textContent=rows.length?THB.format(sumOther):'–';
+    byId('sumTotal').textContent=rows.length?THB.format(sumTotal):'–';
+
+    tableBody.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',onDelete));
+    tableBody.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',onEdit));
+    tableBody.querySelectorAll('[data-bill]').forEach(b=>b.addEventListener('click',onShowBill));
+    tableBody.querySelectorAll('[data-status]').forEach(s=>s.addEventListener('change',onStatusChange));
+    tableBody.querySelectorAll('[data-break]').forEach(b=>b.addEventListener('click',onBreakdown));
+  }
+
+  function onStatusChange(e){
+    const id=e.currentTarget.getAttribute('data-status'); const r=data.find(x=>x.id===id); if(!r) return; r.status=e.currentTarget.value; saveAll(data); render();
+  }
+
+  function onBreakdown(e){
+    const [id,type]=e.currentTarget.getAttribute('data-break').split('-'); const r=data.find(x=>x.id===id); if(!r) return;
+    if(type==='other'){
+      if(!r.others?.length){ alert('ไม่มีค่าใช้จ่ายอื่นๆ'); return; }
+      const lines=r.others.map(o=>`• ${o.label||'-'} : ${THB.format(o.amount||0)}`).join('\n');
+      alert(`รายละเอียดค่าใช้จ่ายอื่นๆ (Other):\n${lines}\nรวม: ${THB.format(r.otherTotal)}`);
+    } else if(type==='water'){
+      alert(`ค่าน้ำ (25 บาท/หน่วย)\nก่อน: ${r.waterBefore||'-'} หลัง: ${r.waterAfter||'-'}\nหน่วย: ${r.waterUnits||0}\nรวม: ${THB.format(r.waterPrice||0)}`);
+    } else if(type==='elec'){
+      alert(`ค่าไฟ (8 บาท/หน่วย)\nก่อน: ${r.elecBefore||'-'} หลัง: ${r.elecAfter||'-'}\nหน่วย: ${r.elecUnits||0}\nรวม: ${THB.format(r.elecPrice||0)}`);
+    }
+  }
+
+  // delete + undo toast
+  function onDelete(e){
+    const id=e.currentTarget.getAttribute('data-del'); const entry=data.find(x=>x.id===id); if(!entry) return;
+    if(!confirm(`Delete entry for ${entry.name} on ${entry.date}?`)) return;
+    data=data.filter(x=>x.id!==id); saveAll(data); render(); showUndoToast(entry);
+  }
+
+  function showUndoToast(entry){
+    const host=byId('toastStack');
+    const wrap=document.createElement('div');
+    wrap.className='pointer-events-auto bg-slate-900 text-white rounded-lg shadow-lg px-4 py-3 min-w-[260px] max-w-xs animate-[slideInUp_.18s_ease-out]';
+    wrap.innerHTML="<div class='text-sm'>ลบรายการห้อง <b>"+esc(entry.room)+"</b> ของ <b>"+esc(entry.name)+"</b></div>\n<div class='mt-1 text-xs text-slate-300'>กด <button class='underline text-emerald-300 font-medium undoBtn'>Undo</button> เพื่อยกเลิกการลบ</div>";
+    host.appendChild(wrap);
+    const btn=wrap.querySelector('.undoBtn');
+    const timer=setTimeout(()=>{ wrap.style.animation='fadeOut .2s ease-in forwards'; setTimeout(()=>wrap.remove(),180); },6000);
+    btn.addEventListener('click',()=>{
+      clearTimeout(timer); data.push(entry); saveAll(data); render(); wrap.remove();
+      const ok=document.createElement('div'); ok.className='pointer-events-auto bg-emerald-600 text-white rounded-lg shadow-lg px-4 py-3 min-w-[220px] max-w-xs animate-[slideInUp_.18s_ease-out]'; ok.textContent='คืนค่ารายการเรียบร้อย (Restored)'; host.appendChild(ok); setTimeout(()=>{ ok.style.animation='fadeOut .2s ease-in forwards'; setTimeout(()=>ok.remove(),180); },1500);
+    });
+  }
+
+  // edit modal
+  const editModal=byId('editModal'); const editFormHost=byId('editForm');
+  const closeEdit=byId('closeEdit'); const saveEdit=byId('saveEdit'); const cancelEdit=byId('cancelEdit');
+  let editingId=null;
+
+  function makeMiniForm(r){
+    const el=document.createElement('div');
+    el.innerHTML=[
+      '<div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">',
+        `<input id="e_date" type="date" class="col-span-2 border rounded-lg px-3 py-3" value="${r.date}">`,
+        `<input id="e_room" type="text" class="border rounded-lg px-3 py-3" value="${esc(r.room)}">`,
+        `<input id="e_name" type="text" class="col-span-2 border rounded-lg px-3 py-3" value="${esc(r.name)}">`,
+        `<input id="e_roomCost" type="number" step="0.01" min="0" class="col-span-2 border rounded-lg px-3 py-3" value="${r.roomCost}">`,
+      '</div>',
+
+      '<div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 mb-3 items-end">',
+        '<div class="md:col-span-2 lg:col-span-2">',
+          '<label class="block text-sm text-slate-600 mb-1">Electric (8)</label>',
+          '<div class="grid grid-cols-2 gap-2">',
+            `<input id="e_elecBefore" type="number" min="1" max="9999" class="border rounded-lg px-3 py-3" value="${r.elecBefore||''}">`,
+            `<input id="e_elecAfter" type="number" min="1" max="9999" class="border rounded-lg px-3 py-3" value="${r.elecAfter||''}">`,
+          '</div>',
+        '</div>',
+        `<input id="e_elecUnits" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.elecUnits||0}">`,
+        `<input id="e_elecPrice" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.elecPrice||0}">`,
+      '</div>',
+
+      '<div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 mb-3 items-end">',
+        '<div class="md:col-span-2 lg:col-span-2">',
+          '<label class="block text-sm text-slate-600 mb-1">Water (25)</label>',
+          '<div class="grid grid-cols-2 gap-2">',
+            `<input id="e_waterBefore" type="number" min="1" max="9999" class="border rounded-lg px-3 py-3" value="${r.waterBefore||''}">`,
+            `<input id="e_waterAfter" type="number" min="1" max="9999" class="border rounded-lg px-3 py-3" value="${r.waterAfter||''}">`,
+          '</div>',
+        '</div>',
+        `<input id="e_waterUnits" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.waterUnits||0}">`,
+        `<input id="e_waterPrice" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.waterPrice||0}">`,
+      '</div>',
+
+      '<div id="e_otherRows" class="space-y-2 mb-3">',
+        '<label class="block text-sm text-slate-600">Other</label>',
+        ...((r.others && r.others.length ? r.others : [{label:'',amount:''}]).map(o => (
+          `<div class='grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3'>`+
+            `<input class='e_otherName border rounded-lg px-3 py-3 md:col-span-3 lg:col-span-4' value='${esc(o.label||'')}' placeholder='name'>`+
+            `<input type='number' step='0.01' min='0' class='e_otherPrice border rounded-lg px-3 py-3 md:col-span-2 lg:col-span-2' value='${(o.amount!==undefined && o.amount!=='')?o.amount:''}' placeholder='price'>`+
+            `<button type='button' class='e_addOther rounded-xl bg-slate-800 text-white px-4 py-3'>+ Add</button>`+
+            `<button type='button' class='e_removeOther rounded-xl bg-rose-600 text-white px-4 py-3'>Remove</button>`+
+          `</div>`
+        )))
+      ,'</div>',
+
+      '<div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-3 items-end">',
+        `<input id="e_otherTotal" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.otherTotal||0}">`,
+        `<input id="e_total" type="number" readonly class="md:col-span-2 lg:col-span-2 border rounded-lg px-3 py-3 bg-slate-50" value="${r.total||0}">`,
+      '</div>'
+    ].join('');
+
+    const calc=()=>{
+      const wu=unitsFrom(el.querySelector('#e_waterBefore').value,el.querySelector('#e_waterAfter').value); el.querySelector('#e_waterUnits').value=wu; el.querySelector('#e_waterPrice').value=(wu*WATER_RATE).toFixed(2);
+      const eu=unitsFrom(el.querySelector('#e_elecBefore').value,el.querySelector('#e_elecAfter').value); el.querySelector('#e_elecUnits').value=eu; el.querySelector('#e_elecPrice').value=(eu*ELEC_RATE).toFixed(2);
+      const on=[...el.querySelectorAll('.e_otherName')], op=[...el.querySelectorAll('.e_otherPrice')]; let oSum=0; for(let i=0;i<on.length;i++) oSum+=+(parseFloat(op[i].value)||0);
+      el.querySelector('#e_otherTotal').value=oSum.toFixed(2);
+      const room=+(parseFloat(el.querySelector('#e_roomCost').value)||0); const w=+(el.querySelector('#e_waterPrice').value)||0; const ep=+(el.querySelector('#e_elecPrice').value)||0;
+      el.querySelector('#e_total').value=(room+w+ep+oSum).toFixed(2);
+    };
+    el.addEventListener('input',calc);
+    el.querySelectorAll('.e_addOther').forEach(btn=>btn.addEventListener('click',()=>{
+      const row=btn.parentElement.cloneNode(true);
+      row.querySelector('.e_otherName').value=''; row.querySelector('.e_otherPrice').value='';
+      el.querySelector('#e_otherRows').appendChild(row); calc();
+      row.querySelector('.e_addOther').addEventListener('click',()=>{
+        const clone=row.cloneNode(true); clone.querySelector('.e_otherName').value=''; clone.querySelector('.e_otherPrice').value='';
+        el.querySelector('#e_otherRows').appendChild(clone); calc();
+      });
+      row.querySelector('.e_removeOther').addEventListener('click',()=>{ row.remove(); calc(); });
+    }));
+    el.querySelectorAll('.e_removeOther').forEach(btn=>btn.addEventListener('click',()=>{ const row=btn.parentElement; row.remove(); calc(); }));
+    return el;
+  }
+
+  function onEdit(e){ editingId=e.currentTarget.getAttribute('data-edit'); const r=data.find(x=>x.id===editingId); if(!r) return; editFormHost.innerHTML=''; editFormHost.appendChild(makeMiniForm(r)); editModal.showModal(); }
+  closeEdit.addEventListener('click',ev=>{ ev.preventDefault(); editModal.close(); });
+  cancelEdit.addEventListener('click',ev=>{ ev.preventDefault(); editModal.close(); });
+  saveEdit.addEventListener('click',ev=>{
+    ev.preventDefault(); if(!editingId) return; const el=editFormHost; const r=data.find(x=>x.id===editingId); if(!r) return;
+    const others=[]; const on=[...el.querySelectorAll('.e_otherName')], op=[...el.querySelectorAll('.e_otherPrice')];
+    for(let i=0;i<on.length;i++){ const label=on[i].value.trim(); const amount=+(parseFloat(op[i].value)||0).toFixed(2); if(label||amount) others.push({label,amount}); }
+    Object.assign(r,{
+      date:el.querySelector('#e_date').value, monthKey:monthKeyFromDate(el.querySelector('#e_date').value), room:el.querySelector('#e_room').value.trim(), name:el.querySelector('#e_name').value.trim(), roomCost:+(parseFloat(el.querySelector('#e_roomCost').value)||0).toFixed(2),
+      waterBefore:+(parseInt(el.querySelector('#e_waterBefore').value)||0), waterAfter:+(parseInt(el.querySelector('#e_waterAfter').value)||0), waterUnits:+(parseInt(el.querySelector('#e_waterUnits').value)||0), waterPrice:+(parseFloat(el.querySelector('#e_waterPrice').value)||0).toFixed(2),
+      elecBefore:+(parseInt(el.querySelector('#e_elecBefore').value)||0), elecAfter:+(parseInt(el.querySelector('#e_elecAfter').value)||0), elecUnits:+(parseInt(el.querySelector('#e_elecUnits').value)||0), elecPrice:+(parseFloat(el.querySelector('#e_elecPrice').value)||0).toFixed(2),
+      others, otherTotal:+(others.reduce((s,o)=>s+(o.amount||0),0)).toFixed(2), total:+(parseFloat(el.querySelector('#e_total').value)||0).toFixed(2)
+    });
+    saveAll(data); render(); editModal.close();
+  });
+
+  // Show Bill
+  const billModal=byId('billModal'); const billContent=byId('billContent'); const billPDF=byId('billPDF'); const billClose=byId('billClose');
+  let billingId=null;
+
+  function buildBillHTML(r){
+    const waterLine = (r.waterUnits>0) ? [
+      `<div class='mt-2'>ค่าน้ำ (25): ก่อน ${r.waterBefore||''} หน่วย | หลัง ${r.waterAfter||''} หน่วย, = ${r.waterUnits||0} หน่วย</div>`,
+      `<div class='flex justify-between'><span></span><span>= ${(r.waterUnits*WATER_RATE).toFixed(2)} บาท</span></div>`
+    ].join('') : '';
+    const elecLine = (r.elecUnits>0) ? [
+      `<div class='mt-2'>ค่าไฟ (8): ก่อน ${r.elecBefore||''} หน่วย | หลัง ${r.elecAfter||''} หน่วย = ${r.elecUnits||0} หน่วย</div>`,
+      `<div class='flex justify-between'><span></span><span>= ${(r.elecUnits*ELEC_RATE).toFixed(2)} บาท</span></div>`
+    ].join('') : '';
+
+    return [
+      "<div class='text-center'>",
+        "<div class='text-3xl font-bold'>PPF APARTMENT</div>",
+        "<div class='text-xl font-semibold mt-1'>ใบแจ้งค่าห้อง</div>",
+      "</div>",
+      "<div class='mt-8 text-base'>",
+        `<div class='flex justify-between'><div>วันที่: ${toBuddhistDDMMYYYY(r.date)||''}</div><div>ห้องเลขที่: ${esc(r.room||'')}</div></div>`,
+        `<div class='mt-3'>ชื่อ: ${esc(r.name||'')}</div>`,
+        (+r.roomCost?`<div class='mt-4 flex justify-between'><span>ค่าห้องเดือน</span><span>= ${Number(r.roomCost).toFixed(2)} บาท</span></div>`:''),
+        waterLine,
+        elecLine,
+        (r.others&&r.others.length?`<div class='mt-3'>ค่าใช้จ่ายอื่นๆ:</div>`:''),
+        (r.others||[]).map(o=>`<div class='mt-1 flex justify-between'><span>${esc(o.label||'-')}</span><span>${(o.amount||0).toFixed(2)} บาท</span></div>`).join(''),
+        `<div class='mt-6 flex justify-between font-semibold'><span>รวมจำนวนเงิน</span><span>= ${(Number(r.roomCost||0)+Number(r.waterPrice||0)+Number(r.elecPrice||0)+Number(r.otherTotal||0)).toFixed(2)} บาท</span></div>`,
+        `<div class='mt-10 text-right'>ผู้รับเงิน .............................................</div>`,
+        `<div class='mt-24 text-center text-sm leading-6'>กรุณาโอนเงินเข้าบัญชี นางสาววันทนา สุขสำเนียง ธ.ไทยพาณิชย์ เลขบัญชี 402-6-27897-8 (ชำระวันที่ 1-5 ของเดือน ชำระเกินกำหนด ปรับวันละ 100 บาท)</div>`,
+      "</div>"
+    ].join('');
+  }
+
+  function onShowBill(e){ billingId=e.currentTarget.getAttribute('data-bill'); const r=data.find(x=>x.id===billingId); if(!r) return; billContent.innerHTML=buildBillHTML(r); billModal.showModal(); }
+  billClose.addEventListener('click',ev=>{ ev.preventDefault(); billModal.close(); });
+  billPDF.addEventListener('click',async ev=>{
+    ev.preventDefault(); const { jsPDF } = window.jspdf; const node=billContent; const canvas=await html2canvas(node,{scale:2}); const img=canvas.toDataURL('image/png'); const pdf=new jsPDF({unit:'pt',format:'a4'});
+    const pageW=pdf.internal.pageSize.getWidth(), pageH=pdf.internal.pageSize.getHeight();
+    const ratio=Math.min(pageW/canvas.width, (pageH-40)/canvas.height); const w=canvas.width*ratio, h=canvas.height*ratio; const x=(pageW-w)/2; const y=20; pdf.addImage(img,'PNG',x,y,w,h); pdf.save(`bill-${billingId||'entry'}.pdf`);
+  });
+
+  // ---------- tests ----------
+  function runTests(){
+    const out=[];
+    out.push(['unitsFrom(100,150)==50', unitsFrom(100,150)===50]);
+    out.push(['unitsFrom(9999,10)==10', unitsFrom(9999,10)===10]);
+    out.push(['unitsFrom(1,1)==0', unitsFrom(1,1)===0]);
+    out.push(['toBuddhistDDMMYYYY("2025-10-31")==31-10-2568', toBuddhistDDMMYYYY('2025-10-31')==='31-10-2568']);
+    // extra tests to ensure template rendering does not throw
+    const sampleBill = buildBillHTML({date:'2025-10-31',room:'101',name:'Test',roomCost:1000,waterUnits:0,elecUnits:0,others:[],waterPrice:0,elecPrice:0,otherTotal:0});
+    out.push(['buildBillHTML contains title', /PPF APARTMENT/.test(sampleBill)]);
+
+    const failed=out.filter(x=>!x[1]); if(failed.length){ const el=byId('testResults'); el.style.display='block'; el.textContent='Tests failed\n'+failed.map(f=>'- '+f[0]).join('\n'); console.error('Tests failed',failed);} else {console.log('All tests passed');}
+  }
+  // --- theme toggle (simple, with persistence) ---
+  (function(){
+    const root=document.documentElement; const key='theme';
+    try{ const stored=localStorage.getItem(key); if(stored==='dark'){root.classList.add('dark')} }
+    catch(e){}
+    const btn=document.getElementById('themeToggle'); const icon=document.getElementById('themeIcon');
+    function set(mode){ if(mode==='dark'){root.classList.add('dark'); icon.textContent='☀️';} else {root.classList.remove('dark'); icon.textContent='🌙';} try{localStorage.setItem(key,mode)}catch(e){} }
+    // init icon
+    icon.textContent = root.classList.contains('dark') ? '☀️' : '🌙';
+    if(btn){ btn.addEventListener('click',()=>{ const mode=root.classList.contains('dark')?'light':'dark'; set(mode); }); }
+  })();
+  </script>
+</body>
+</html>
